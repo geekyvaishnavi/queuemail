@@ -1,0 +1,7 @@
+.venv
+__pycache__
+*.pyc
+queuemail.db
+.git
+.env
+.claude
