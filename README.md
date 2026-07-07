@@ -16,7 +16,7 @@ flowchart LR
     API -->|write row| DB[(Postgres)]
     Beat[Celery Beat<br/>outbox dispatcher] -->|poll un-dispatched| DB
     Beat -->|enqueue| Redis[(Redis broker)]
-    Worker[Celery Worker] <--|consume| Redis
+    Redis -->|deliver task| Worker[Celery Worker]
     Worker -->|SMTP| Provider[SMTP<br/>Mailtrap / Gmail]
     Worker -->|update status| DB
     Flower[Flower dashboard] -.->|monitors| Redis
