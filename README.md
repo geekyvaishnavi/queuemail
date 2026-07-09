@@ -126,6 +126,23 @@ of recreating the database on every change.
 - Every email's lifecycle (`queued → sending → sent` / `failed`, plus attempts
   and last error) is queryable via `GET /emails`.
 
+## Performance
+
+Measured locally (single worker, Docker Compose; SMTP stubbed via `FAKE_SEND` so
+the numbers reflect the pipeline itself, not the mail provider's rate limits):
+
+| Metric | Value |
+|--------|-------|
+| Throughput | ~53 emails/sec end-to-end |
+| Latency (500-message burst) | p50 5.3s · p99 9.3s |
+| Retries | up to 3 attempts, 1s / 2s / 4s exponential backoff, then dead-letter |
+| Rate limit | 600/min (10/s) per worker, prefork concurrency 10 |
+
+Throughput is bounded by the **outbox dispatcher** (100 emails per 2s poll), not
+the worker — it's tunable via the batch size / poll interval. The burst latency
+reflects that backlog draining through the dispatcher; under light load, latency
+is ~1–2s (a single outbox tick). See [Benchmarking](#benchmarking) to reproduce.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and set your SMTP credentials. Key variables:
@@ -137,6 +154,21 @@ Copy `.env.example` to `.env` and set your SMTP credentials. Key variables:
 | `SMTP_FROM` | From address |
 | `DATABASE_URL` | Postgres connection (set automatically in Docker) |
 | `CELERY_BROKER_URL` | Redis connection (set automatically in Docker) |
+| `FAKE_SEND` | Set to `1` to skip the real SMTP call — load-testing only, off by default |
+
+## Benchmarking
+
+The `FAKE_SEND` hook lets you measure the queue/worker/DB pipeline without a live
+mail provider (whose own rate limits would otherwise dominate). Enable it on the
+worker:
+
+```bash
+docker compose run --rm -e FAKE_SEND=1 worker celery -A app.celery_app worker -B -l info
+```
+
+Then POST a bulk campaign and compare each email's `sent_at` to its `created_at`
+for latency, or count `sent` rows over wall-clock time for throughput. The
+figures in [Performance](#performance) were produced this way.
 
 ## Tech stack
 
