@@ -1,3 +1,6 @@
+import os
+from datetime import datetime, timezone
+
 from app.celery_app import celery
 from app.database import SessionLocal
 from app import models
@@ -8,12 +11,9 @@ import smtplib
 from email.message import EmailMessage
 from app.config import settings
 
-
-
-
-# @celery.task
-# def ping_task():
-#     return "pong"
+# Load-test flag: when FAKE_SEND=1, skip the real SMTP call so a benchmark can
+# measure the queue/worker/DB pipeline without a live provider. Off by default.
+FAKE_SEND = os.getenv("FAKE_SEND") == "1"
 
 
 @celery.task(bind=True, max_retries=3, rate_limit="600/m")
@@ -35,13 +35,15 @@ def send_email(self, email_id: int):
             msg["Subject"] = email.subject
             msg.set_content(email.body)
 
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-                server.starttls()
-                server.login(settings.smtp_user, settings.smtp_password)
-                server.send_message(msg)
+            if not FAKE_SEND:
+                with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
+                    server.starttls()
+                    server.login(settings.smtp_user, settings.smtp_password)
+                    server.send_message(msg)
             print(f"Sending to {email.to_email}: {email.subject}")
             email.status = "sent"
-            email.error = None          
+            email.error = None         
+            email.sent_at = datetime.now(timezone.utc) 
             db.commit()
             return email_id
         except Exception as exc:
