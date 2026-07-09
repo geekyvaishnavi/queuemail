@@ -19,4 +19,6 @@ class Email(Base):
     error: Mapped[str | None] = mapped_column(String, nullable=True)
     dispatched: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
 
